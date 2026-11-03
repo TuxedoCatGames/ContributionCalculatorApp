@@ -62,6 +62,7 @@ struct Default {
     static let raiseWeek: Int = 8
     static let preTaxPercentage: Int = 15
     static let afterTaxPercentage: Int = 6
+    static let finalPercentage: Int = 21
     static let ytdPreTax: Decimal = 0.0
     static let ytdAfterTax: Decimal = 0.0
     static let startingWeek: Int = 1
@@ -78,6 +79,7 @@ struct SavedProfile: Codable, Identifiable, Hashable {
     let raiseWeek: String
     let preTaxPercentage: String
     let afterTaxPercentage: String
+    let finalPercentage: String
     let ytdPreTax: String
     let ytdAfterTax: String
     let startingWeek: String
@@ -93,6 +95,7 @@ struct ContentView: View {
     @State private var raiseWeek: String = "\(Default.raiseWeek)"
     @State private var preTaxPercentage: String = "0"
     @State private var afterTaxPercentage: String = "0"
+    @State private var finalPercentage: String = "0"
     @State private var ytdPreTax: String = "0"
     @State private var ytdAfterTax: String = "0"
     @State private var startingWeek: String = "1"
@@ -111,6 +114,9 @@ struct ContentView: View {
     // Outputs / Results
     @State private var schedule: [PaycheckDetail] = []
     @State private var errorMessage: String? = nil
+    
+    private var zero: Decimal = 0
+    private var hundred: Decimal = 100
     
     private var savedProfiles: [SavedProfile] {
         guard let data = savedProfilesData.data(using: .utf8),
@@ -209,6 +215,7 @@ struct ContentView: View {
                             inputField(title: "Raise Effective Week", text: $raiseWeek)
                             inputField(title: "Pre-Tax Percentage (%)", text: $preTaxPercentage)
                             inputField(title: "After-Tax Percentage (%)", text: $afterTaxPercentage)
+                            inputField(title: "Final Pre-Tax Percentage (%)", text: $finalPercentage)
                         }
                         
                         Button(action: calculateStrategy) {
@@ -265,14 +272,14 @@ struct ContentView: View {
                             .customizationID("col_earnings")
                             
                             TableColumn("Pre-Tax %") { (row: PaycheckDetail) in
-                                let pctInt = NSDecimalNumber(decimal: row.preTaxPct * 100).intValue
+                                let pctInt = NSDecimalNumber(decimal: row.preTaxPct * hundred).intValue
                                 Text("\(pctInt)%")
                             }
                             .width(min: 70)
                             .customizationID("col_pretax_pct")
                             
                             TableColumn("Pre-Tax $") { (row: PaycheckDetail) in
-                                let expectedAmount = row.earnings * row.preTaxPct
+                                let expectedAmount = (row.earnings * row.preTaxPct).roundedToTwoDecimals()
                                 Text(String(format: "$%.2f", NSDecimalNumber(decimal: row.preTaxAmount).doubleValue))
                                     .foregroundColor(row.preTaxAmount < expectedAmount ? .yellow : .primary)
                             }
@@ -281,7 +288,7 @@ struct ContentView: View {
                         }
                         Group {
                             TableColumn("After-Tax %") { (row: PaycheckDetail) in
-                                let pctInt = NSDecimalNumber(decimal: row.afterTaxPct * 100).intValue
+                                let pctInt = NSDecimalNumber(decimal: row.afterTaxPct * hundred).intValue
                                 Text("\(pctInt)%")
                             }
                             .width(min: 70)
@@ -289,14 +296,14 @@ struct ContentView: View {
                             
                             TableColumn("After-Tax $") { (row: PaycheckDetail) in
                                 Text(String(format: "$%.2f", NSDecimalNumber(decimal: row.afterTaxAmount).doubleValue))
-                                    .foregroundColor(row.afterTaxPct == 0 && row.afterTaxAmount > 0 ? .yellow : .primary)
+                                    .foregroundColor(row.afterTaxPct == zero && row.afterTaxAmount > zero ? .yellow : .primary)
                             }
                             .width(min: 70)
                             .customizationID("col_aftertax_amt")
                             
                             TableColumn("Total Contrib.") { (row: PaycheckDetail) in
-                                let employerMatch = (Decimal(string: employerMatchPercent) ?? Default.employerMatchPercent) / 100.0
-                                let lowThreshold = row.earnings * employerMatch
+                                let employerMatch = (Decimal(string: employerMatchPercent) ?? Default.employerMatchPercent) / hundred
+                                let lowThreshold = (row.earnings * employerMatch).roundedToTwoDecimals()
                                 let isLow = row.totalContribution < lowThreshold
                                 Text(String(format: "$%.2f", NSDecimalNumber(decimal: row.totalContribution).doubleValue))
                                     .foregroundColor(isLow ? .red : .primary)
@@ -378,6 +385,7 @@ struct ContentView: View {
         raiseWeek = "\(Default.raiseWeek)"
         preTaxPercentage = "0"
         afterTaxPercentage = "0"
+        finalPercentage = "0"
         ytdPreTax = "0"
         ytdAfterTax = "0"
         startingWeek = "1"
@@ -407,6 +415,7 @@ struct ContentView: View {
             raiseWeek: raiseWeek,
             preTaxPercentage: preTaxPercentage,
             afterTaxPercentage: afterTaxPercentage,
+            finalPercentage: finalPercentage,
             ytdPreTax: ytdPreTax,
             ytdAfterTax: ytdAfterTax,
             startingWeek: startingWeek
@@ -439,6 +448,7 @@ struct ContentView: View {
         raiseWeek = profile.raiseWeek
         preTaxPercentage = profile.preTaxPercentage
         afterTaxPercentage = profile.afterTaxPercentage
+        finalPercentage = profile.finalPercentage
         ytdPreTax = profile.ytdPreTax
         ytdAfterTax = profile.ytdAfterTax
         startingWeek = profile.startingWeek
@@ -454,8 +464,6 @@ struct ContentView: View {
     
     private func calculateStrategy() {
         
-        let zero = Decimal(0)
-        
         guard let baseEarn = Decimal(string: regularEarnings),
               let preCap = Decimal(string: preTaxCap),
               let aftCap = Decimal(string: aftTaxCap),
@@ -464,6 +472,7 @@ struct ContentView: View {
               let raiseWeek = Int(raiseWeek),
               let p1Input = Decimal(string: preTaxPercentage),
               let a1Input = Decimal(string: afterTaxPercentage),
+              let finalInput = Decimal(string: finalPercentage),
               let ytdPre = Decimal(string: ytdPreTax),
               let ytdAft = Decimal(string: ytdAfterTax),
               let startWeek = Int(startingWeek) else {
@@ -471,16 +480,16 @@ struct ContentView: View {
             return
         }
         
-        if baseEarn <= 0 || preCap <= 0 || aftCap <= 0 || employerMatch < 0 || raise < 0 || raiseWeek < 1 || p1Input <= 0 || a1Input < 0 || ytdPre < 0 || ytdAft < 0 || startWeek < 1 || startWeek > 26 {
+        if baseEarn <= zero || preCap <= zero || aftCap <= zero || employerMatch < zero || raise < zero || raiseWeek < 1 || raiseWeek > 26 || p1Input < zero || p1Input > 50 || a1Input < zero || a1Input > 50 || ytdPre < zero || ytdAft < zero || startWeek < 1 || startWeek > 26 || finalInput < zero || finalInput > 50 {
             errorMessage = "Please enter valid numeric values."
             return
         }
         
         errorMessage = nil
         
-        let basePrePct = p1Input / 100.0
-        let baseAftPct = a1Input / 100.0
-        let combinedPct = (p1Input + a1Input) / 100.0
+        let basePrePct = p1Input / hundred
+        let baseAftPct = a1Input / hundred
+        let combinedPct = finalInput / hundred
         
         var earningsList = [Decimal](repeating: zero, count: 26)
         for i in 0..<26 {
@@ -488,7 +497,8 @@ struct ContentView: View {
             if weekNum < raiseWeek {
                 earningsList[i] = baseEarn
             } else {
-                earningsList[i] = baseEarn * (1.0 + (raise / 100.0))
+                let raiseFactor = Decimal(1) + (raise / hundred)
+                earningsList[i] = (baseEarn * raiseFactor).roundedToTwoDecimals()
             }
         }
         
@@ -501,11 +511,11 @@ struct ContentView: View {
             let weekNum = i + 1
             let e = earningsList[i]
             
-            let preBalance = max(0.0, preCap - runningPreTax)
-            let aftBalance = max(0.0, aftCap - runningAftTax)
+            let preBalance = max(zero, preCap - runningPreTax)
+            let aftBalance = max(zero, aftCap - runningAftTax)
             
-            var desiredPre = e * basePrePct
-            let desiredAft = e * baseAftPct
+            var desiredPre = (e * basePrePct).roundedToTwoDecimals()
+            let desiredAft = (e * baseAftPct).roundedToTwoDecimals()
             let desiredTotal = desiredPre + desiredAft
             
             var actualPre = zero
@@ -527,25 +537,28 @@ struct ContentView: View {
             } else if runningTotal + desiredTotal > preCap && aftBalance > zero {
                 //pre cap hit but catch-up cap not
                 logic = 1
-                desiredPre = e * combinedPct
-                actualPre = max(zero, preCap - runningTotal)
-                actualAft = min((desiredPre) - actualPre, aftBalance)
-                actualPre += (desiredPre) - (actualPre + actualAft)
+                desiredPre = (e * combinedPct).roundedToTwoDecimals()
+                actualPre = max(zero, preCap - (runningTotal + desiredPre))
+                actualAft = min(desiredPre - actualPre, aftBalance)
+                actualPre += desiredPre - (actualPre + actualAft)
                 actualPre = min(actualPre, preBalance)
                 displayPrePct = combinedPct
                 displayAftPct = zero
             } else if aftBalance == zero {
                 //catch-up met, change to all pre-tax contribution
                 logic = 2
+                desiredPre = (e * combinedPct).roundedToTwoDecimals()
                 actualAft = zero
-                actualPre = min(preBalance, e * combinedPct)
+                actualPre = min(preBalance, desiredPre)
                 displayPrePct = combinedPct
                 displayAftPct = zero
             } else {
                 //catch-up cap hit but pre cap not
                 logic = 3
-                actualAft = aftBalance
-                actualPre = desiredTotal - aftBalance
+                desiredPre = (e * combinedPct).roundedToTwoDecimals()
+                actualPre = min(preBalance, desiredPre)
+                actualAft = max(zero, desiredPre - actualPre)
+                
                 displayPrePct = combinedPct
                 displayAftPct = zero
             }
@@ -584,7 +597,7 @@ struct InstructionsView: View {
                 .bold()
             
             VStack(alignment: .leading, spacing: 10) {
-                InstructionRow(title: "1. Enter Values & Calculate", detail: "Fill in your regular earnings, cap limits, employer match and raise percentages, week raise goes into effect, and target contributions in the sidebar. Click **Calculate Strategy** to view the paycheck breakdown.")
+                InstructionRow(title: "1. Enter Values & Calculate", detail: "Fill in your regular earnings, cap limits, employer match and raise percentages, week raise goes into effect, and target contribution percentages in the sidebar. Click **Calculate Strategy** to view the paycheck breakdown.")
                 
                 InstructionRow(title: "2. Mid-Year Reassessment", detail: "Use **YTD Pre-Tax/After-Tax** and **Starting Week** if you started mid-year or already made prior contributions, allowing the app to accurately reassess remaining contributions.")
                 
@@ -608,7 +621,7 @@ struct InstructionsView: View {
             }
         }
         .padding(24)
-        .frame(width: 700, height: 500)
+        .frame(width: 700, height: 550)
     }
 }
 
