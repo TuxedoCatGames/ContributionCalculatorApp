@@ -7,6 +7,20 @@
 
 import SwiftUI
 
+enum AppInfo {
+    static var displayName: String {
+        if let displayName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String,
+           !displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return displayName
+        }
+        if let bundleName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String,
+           !bundleName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return bundleName
+        }
+        return "401(k) Contribution Calculator"
+    }
+}
+
 struct AboutView: View {
     private var appVersion: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
@@ -16,19 +30,13 @@ struct AboutView: View {
     
     var body: some View {
         VStack(spacing: 16) {
-//            if let image = NSApp.applicationIconImage {
-//                Image(nsImage: image)
-//                    .resizable()
-//                    .frame(width: 80, height: 80)
-//                    .shadow(radius: 4, y: 2)
-//            }
             Image(nsImage: NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath))
                 .resizable()
                 .frame(width: 80, height: 80)
                 .shadow(radius: 4, y: 2)
             
             VStack(spacing: 4) {
-                Text("401(k) Contribution Calculator")
+                Text(AppInfo.displayName)
                     .font(.headline)
                 
                 Text(appVersion)

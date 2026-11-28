@@ -23,13 +23,13 @@ struct ContributionCalculatorApp: App {
                 }
         }
         
-        Window("About 401(k) Contribution Calculator", id: "about") {
+        Window("About \(AppInfo.displayName)", id: "about") {
             AboutView()
         }
         .windowResizability(.contentSize)
         .commands {
             CommandGroup(replacing: .appInfo) {
-                Button("About 401(k) Contribution Calculator") {
+                Button("About \(AppInfo.displayName)") {
                     NSApp.activate(ignoringOtherApps: true)
                     openWindow(id: "about")
                 }
