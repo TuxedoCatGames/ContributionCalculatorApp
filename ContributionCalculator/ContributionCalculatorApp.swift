@@ -480,7 +480,7 @@ struct ContentView: View {
             return
         }
         
-        if baseEarn <= zero || preCap <= zero || aftCap <= zero || employerMatch < zero || raise < zero || raiseWeek < 1 || raiseWeek > 26 || p1Input < zero || p1Input > 50 || a1Input < zero || a1Input > 50 || ytdPre < zero || ytdAft < zero || startWeek < 1 || startWeek > 26 || finalInput < zero || finalInput > 50 {
+        if baseEarn <= zero || preCap <= zero || aftCap < zero || employerMatch < zero || raise < zero || raiseWeek < 1 || raiseWeek > 26 || p1Input < zero || p1Input > 50 || a1Input < zero || a1Input > 50 || ytdPre < zero || ytdAft < zero || startWeek < 1 || startWeek > 26 || finalInput < zero || finalInput > 50 {
             errorMessage = "Please enter valid numeric values."
             return
         }
@@ -526,9 +526,10 @@ struct ContentView: View {
             
             var logic = -1
             
-            if desiredPre < preBalance && desiredAft < aftBalance
-                && runningTotal + desiredTotal < preCap {
-                //neither cap met, default contributions
+            if (desiredPre < preBalance && desiredAft < aftBalance
+                && runningTotal + desiredPre < preCap) {
+                //neither cap met and desired pre-tax doesn't go over pre cap
+                //default contributions
                 logic = 0
                 actualPre = desiredPre
                 actualAft = desiredAft
@@ -538,10 +539,9 @@ struct ContentView: View {
                 //pre cap hit but catch-up cap not
                 logic = 1
                 desiredPre = (e * combinedPct).roundedToTwoDecimals()
-                actualPre = max(zero, preCap - (runningTotal + desiredPre))
-                actualAft = min(desiredPre - actualPre, aftBalance)
-                actualPre += desiredPre - (actualPre + actualAft)
-                actualPre = min(actualPre, preBalance)
+                actualPre = max(zero, min(preCap - runningTotal, desiredPre))
+                actualAft = max(zero, min(desiredPre - actualPre, aftBalance))
+                actualPre += max(zero, desiredPre - (actualPre + actualAft))
                 displayPrePct = combinedPct
                 displayAftPct = zero
             } else if aftBalance == zero {
