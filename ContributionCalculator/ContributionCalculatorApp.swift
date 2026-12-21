@@ -215,15 +215,15 @@ struct ContentView: View {
                         Group {
                             inputField(title: "Regular Earnings", text: $regularEarnings)
                             inputField(title: "YTD Pre-Tax ($)", text: $ytdPreTax)
-                            inputField(title: "YTD After-Tax ($)", text: $ytdAfterTax)
+                            inputField(title: "YTD Roth ($)", text: $ytdAfterTax)
                             inputField(title: "Starting Week", text: $startingWeek)
                             inputField(title: "Pre-Tax Cap ($)", text: $preTaxCap)
-                            inputField(title: "Catch-up Cap ($)", text: $aftTaxCap)
+                            inputField(title: "Catch-up Roth Cap ($)", text: $aftTaxCap)
                             inputField(title: "Full Employer Match (%)", text: $employerMatchPercent)
                             inputField(title: "Raise Percent (%)", text: $raisePercent)
                             inputField(title: "Raise Effective Week", text: $raiseWeek)
                             inputField(title: "Pre-Tax Percentage (%)", text: $preTaxPercentage)
-                            inputField(title: "After-Tax Percentage (%)", text: $afterTaxPercentage)
+                            inputField(title: "Roth Percentage (%)", text: $afterTaxPercentage)
                             inputField(title: "Final Pre-Tax Percentage (%)", text: $finalPercentage)
                         }
                         
@@ -296,14 +296,14 @@ struct ContentView: View {
                             .customizationID("col_pretax_amt")
                         }
                         Group {
-                            TableColumn("After-Tax %") { (row: PaycheckDetail) in
+                            TableColumn("Roth %") { (row: PaycheckDetail) in
                                 let pctInt = NSDecimalNumber(decimal: row.afterTaxPct * hundred).intValue
                                 Text("\(pctInt)%")
                             }
                             .width(min: 70)
                             .customizationID("col_aftertax_pct")
                             
-                            TableColumn("After-Tax $") { (row: PaycheckDetail) in
+                            TableColumn("Roth $") { (row: PaycheckDetail) in
                                 Text(String(format: "$%.2f", NSDecimalNumber(decimal: row.afterTaxAmount).doubleValue))
                                     .foregroundColor(row.afterTaxPct == zero && row.afterTaxAmount > zero ? .yellow : .primary)
                             }
@@ -328,7 +328,7 @@ struct ContentView: View {
                             .width(min: 80)
                             .customizationID("col_cum_pretax")
                             
-                            TableColumn("Cum. After-Tax") { (row: PaycheckDetail) in
+                            TableColumn("Cum. Roth") { (row: PaycheckDetail) in
                                 let cap = Decimal(string: aftTaxCap) ?? Default.aftTaxCap
                                 Text(String(format: "$%.2f", NSDecimalNumber(decimal: row.cumulativeAfterTax).doubleValue))
                                     .foregroundColor(row.week == 26 && row.cumulativeAfterTax < cap ? .orange : row.cumulativeAfterTax >= cap ? .green : .primary)

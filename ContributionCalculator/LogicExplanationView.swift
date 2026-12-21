@@ -20,25 +20,25 @@ struct LogicExplanationView: View {
             return (
                 title: "Logic 0 — Default Split Contributions",
                 summary: "Neither cap is blocking this paycheck, and the desired pre-tax deferral does not push combined contributions over the pre-tax cap.",
-                rule: "Applies your configured Pre-Tax % and After-Tax % directly to this week's earnings."
+                rule: "Applies your configured Pre-Tax % and Roth % directly to this week's earnings."
             )
         case 1:
             return (
-                title: "Logic 1 — Pre-Tax Cap Reached (Overflow to Catch-Up / Remainder)",
-                summary: "Combined contributions plus desired deferrals exceed the pre-tax cap while catch-up/after-tax room remains.",
-                rule: "Switches to the Final Pre-Tax %, fills remaining pre-tax cap room first, routes overflow up to the remaining catch-up cap, and returns any leftover to pre-tax."
+                title: "Logic 1 — Combined Total Hits Pre-Tax Cap (Catch-Up Roth Active)",
+                summary: "Combined contributions plus this week's desired total exceed the pre-tax cap while catch-up Roth room remains.",
+                rule: "Switches to the Final Pre-Tax %, fills any remaining room until the combined total reaches the pre-tax cap, routes the overflow to catch-up Roth (up to the remaining catch-up cap), and returns any leftover back to pre-tax."
             )
         case 2:
             return (
                 title: "Logic 2 — Catch-Up Cap Met (Pre-Tax Only)",
-                summary: "Remaining catch-up/after-tax balance is $0, so no additional after-tax/catch-up allocation is made.",
-                rule: "Uses the Final Pre-Tax %, sets after-tax to $0, and caps pre-tax at the remaining pre-tax balance."
+                summary: "Remaining catch-up Roth balance is $0, so no additional catch-up Roth allocation is made.",
+                rule: "Uses the Final Pre-Tax %, sets Roth to $0, and caps pre-tax at the remaining pre-tax balance."
             )
         case 3:
             return (
-                title: "Logic 3 — Catch-Up Cap Hit / Remainder Routing",
-                summary: "Fallback branch when catch-up room is exhausted or constrained relative to the pre-tax cap check.",
-                rule: "Uses the Final Pre-Tax %, caps pre-tax at the remaining pre-tax balance, and routes any excess into after-tax."
+                title: "Logic 3 — Catch-Up Roth Cap Hit / Remainder Routing",
+                summary: "Fallback branch when catch-up Roth room is exhausted or constrained relative to the pre-tax cap check.",
+                rule: "Uses the Final Pre-Tax %, caps pre-tax at the remaining pre-tax balance, and routes any excess into Roth."
             )
         default:
             return (
@@ -90,9 +90,9 @@ struct LogicExplanationView: View {
                         Text("\(formatCurrency(row.cumulativePreTax)) / \(formatCurrency(preTaxCap))")
                     }
                     GridRow {
-                        Text("After-Tax:")
+                        Text("Roth:")
                         Text("\(formatCurrency(row.afterTaxAmount)) (\(formatPct(row.afterTaxPct)))")
-                        Text("Cum. After-Tax:")
+                        Text("Cum. Roth:")
                         Text("\(formatCurrency(row.cumulativeAfterTax)) / \(formatCurrency(afterTaxCap))")
                     }
                     GridRow {
@@ -110,7 +110,7 @@ struct LogicExplanationView: View {
             Spacer()
         }
         .padding(24)
-        .frame(width: 700, height: 400)
+        .frame(width: 600, height: 400)
     }
     
     private func formatCurrency(_ value: Decimal) -> String {
