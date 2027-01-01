@@ -61,18 +61,32 @@ struct Default {
     static let aftTaxCap: Decimal = 8000.00
     static let employerMatchPercent: Decimal = 6
     static let raisePercent: Decimal = 2.0
-    static let raiseWeek: Int = 8
+    
+    private static var currentYear: Int {
+        Calendar.current.component(.year, from: Date())
+    }
+    
+    static var raiseEffectiveDate: Date {
+        var comps = DateComponents()
+        comps.year = currentYear
+        comps.month = 4
+        comps.day = 1
+        return Calendar.current.date(from: comps) ?? Date()
+    }
     static let preTaxPercentage: Int = 15
     static let afterTaxPercentage: Int = 6
     static let finalPercentage: Int = 21
     static let ytdPreTax: Decimal = 0.0
     static let ytdAfterTax: Decimal = 0.0
+    
     static var firstPayDate: Date {
-        var comps = DateComponents()
-        comps.year = 2026
-        comps.month = 1
-        comps.day = 2
-        return Calendar.current.date(from: comps) ?? Date()
+        let cal = Calendar.current
+        let jan1 = cal.date(from: DateComponents(year: currentYear, month: 1, day: 1)) ?? Date()
+        if cal.component(.weekday, from: jan1) == 6 { // Friday
+            return jan1
+        }
+        let friday = DateComponents(weekday: 6)
+        return cal.nextDate(after: jan1, matching: friday, matchingPolicy: .nextTime) ?? jan1
     }
 }
 
@@ -84,7 +98,7 @@ struct SavedProfile: Codable, Identifiable, Hashable {
     let aftTaxCap: String
     let employerMatchPercent: String
     let raisePercent: String
-    let raiseWeek: String
+    let raiseEffectiveDate: Date
     let preTaxPercentage: String
     let afterTaxPercentage: String
     let finalPercentage: String
@@ -100,7 +114,7 @@ struct ContentView: View {
     @State private var aftTaxCap: String = "\(Default.aftTaxCap)"
     @State private var employerMatchPercent: String = "\(Default.employerMatchPercent)"
     @State private var raisePercent: String = "\(Default.raisePercent)"
-    @State private var raiseWeek: String = "\(Default.raiseWeek)"
+    @State private var raiseEffectiveDate: Date = Default.raiseEffectiveDate
     @State private var preTaxPercentage: String = "0"
     @State private var afterTaxPercentage: String = "0"
     @State private var finalPercentage: String = "0"
@@ -251,7 +265,15 @@ struct ContentView: View {
                             inputField(title: "Catch-up Roth Cap ($)", text: $aftTaxCap)
                             inputField(title: "Full Employer Match (%)", text: $employerMatchPercent)
                             inputField(title: "Raise Percent (%)", text: $raisePercent)
-                            inputField(title: "Raise Effective Week", text: $raiseWeek)
+                            
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Raise Effective Date")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                DatePicker("", selection: $raiseEffectiveDate, displayedComponents: .date)
+                                    .labelsHidden()
+                            }
+                            
                             inputField(title: "Pre-Tax Percentage (%)", text: $preTaxPercentage)
                             inputField(title: "Roth Percentage (%)", text: $afterTaxPercentage)
                             inputField(title: "Final Pre-Tax Percentage (%)", text: $finalPercentage)
@@ -292,11 +314,11 @@ struct ContentView: View {
                     
                     Table(schedule, selection: $selectedRowID, columnCustomization: $columnCustomization) {
                         Group {
-                            //                            TableColumn("Week") { (row: PaycheckDetail) in
-                            //                                Text("\(row.week)")
-                            //                            }
-                            //                            .width(min: 40)
-                            //                            .customizationID("col_week")
+//                            TableColumn("Week") { (row: PaycheckDetail) in
+//                                Text("\(row.week)")
+//                            }
+//                            .width(min: 40)
+//                            .customizationID("col_week")
                             
                             TableColumn("Week") { (row: PaycheckDetail) in
                                 Text(Self.mmddyyyy.string(from: row.weekDate))
@@ -448,7 +470,7 @@ struct ContentView: View {
         aftTaxCap = "\(Default.aftTaxCap)"
         employerMatchPercent = "\(Default.employerMatchPercent)"
         raisePercent = "\(Default.raisePercent)"
-        raiseWeek = "\(Default.raiseWeek)"
+        raiseEffectiveDate = Default.raiseEffectiveDate
         preTaxPercentage = "0"
         afterTaxPercentage = "0"
         finalPercentage = "0"
@@ -479,7 +501,7 @@ struct ContentView: View {
             aftTaxCap: aftTaxCap,
             employerMatchPercent: employerMatchPercent,
             raisePercent: raisePercent,
-            raiseWeek: raiseWeek,
+            raiseEffectiveDate: raiseEffectiveDate,
             preTaxPercentage: preTaxPercentage,
             afterTaxPercentage: afterTaxPercentage,
             finalPercentage: finalPercentage,
@@ -512,7 +534,7 @@ struct ContentView: View {
         aftTaxCap = profile.aftTaxCap
         employerMatchPercent = profile.employerMatchPercent
         raisePercent = profile.raisePercent
-        raiseWeek = profile.raiseWeek
+        raiseEffectiveDate = profile.raiseEffectiveDate
         preTaxPercentage = profile.preTaxPercentage
         afterTaxPercentage = profile.afterTaxPercentage
         finalPercentage = profile.finalPercentage
@@ -529,6 +551,46 @@ struct ContentView: View {
         selectedProfileName = ""
     }
     
+    private func earningsForPaycheck(
+        payDate: Date,
+        baseEarn: Decimal,
+        raisePercent: Decimal,
+        raiseEffectiveDate: Date,
+        calendar: Calendar = .current
+    ) -> Decimal {
+        let raisedEarn = (baseEarn * (Decimal(1) + raisePercent / Decimal(100))).roundedToTwoDecimals()
+        
+        // Pay period ends 7 days before Advice Date (e.g., 04/10 check covers 03/21–04/03)
+        let periodEnd = calendar.date(byAdding: .day, value: -7, to: calendar.startOfDay(for: payDate))!
+        let periodStart = calendar.date(byAdding: .day, value: -13, to: periodEnd)!
+        let raiseDay = calendar.startOfDay(for: raiseEffectiveDate)
+        
+        if raiseDay > periodEnd { return baseEarn }
+        if raiseDay <= periodStart { return raisedEarn }
+        
+        // Count weekdays (Mon–Fri) before vs. on/after raiseEffectiveDate
+        var oldDays = 0
+        var newDays = 0
+        var cursor = periodStart
+        while cursor <= periodEnd {
+            if !calendar.isDateInWeekend(cursor) {
+                if cursor < raiseDay {
+                    oldDays += 1
+                } else {
+                    newDays += 1
+                }
+            }
+            cursor = calendar.date(byAdding: .day, value: 1, to: cursor)!
+        }
+        
+        let totalWorkdays = oldDays + newDays
+        guard totalWorkdays > 0 else { return baseEarn }
+        
+        let oldPortion = baseEarn * Decimal(oldDays) / Decimal(totalWorkdays)
+        let newPortion = raisedEarn * Decimal(newDays) / Decimal(totalWorkdays)
+        return (oldPortion + newPortion).roundedToTwoDecimals()
+    }
+    
     private func calculateStrategy() {
         
         selectedRowID = nil
@@ -538,12 +600,16 @@ struct ContentView: View {
               let aftCap = Decimal(string: aftTaxCap),
               let employerMatch = Decimal(string: employerMatchPercent),
               let raise = Decimal(string: raisePercent),
-              let raiseWeek = Int(raiseWeek),
               let p1Input = Decimal(string: preTaxPercentage),
               let a1Input = Decimal(string: afterTaxPercentage),
               let finalInput = Decimal(string: finalPercentage),
               let ytdPre = Decimal(string: ytdPreTax),
               let ytdAft = Decimal(string: ytdAfterTax) else {
+            errorMessage = "Please enter valid numeric values."
+            return
+        }
+        
+        if baseEarn <= zero || preCap <= zero || aftCap < zero || employerMatch < zero || employerMatch > 100 || raise < zero || raise > 100 || p1Input < zero || p1Input > 50 || a1Input < zero || a1Input > 50 || ytdPre < zero || ytdAft < zero || finalInput < zero || finalInput > 50 {
             errorMessage = "Please enter valid numeric values."
             return
         }
@@ -595,8 +661,9 @@ struct ContentView: View {
             isLastWeekAdded = true
         }
         
-        if baseEarn <= zero || preCap <= zero || aftCap < zero || employerMatch < zero || raise < zero || raiseWeek < 1 || raiseWeek > weeksCount || p1Input < zero || p1Input > 50 || a1Input < zero || a1Input > 50 || ytdPre < zero || ytdAft < zero || finalInput < zero || finalInput > 50 {
-            errorMessage = "Please enter valid numeric values."
+        let raiseYear = calendar.component(.year, from: raiseEffectiveDate)
+        if raise > zero && raiseYear != targetYear {
+            errorMessage = "Raise effective date must be in the same year as the first pay date (\(targetYear!)) when raise percent is greater than 0%."
             return
         }
         
@@ -608,21 +675,20 @@ struct ContentView: View {
         let combinedPct = finalInput / hundred
         
         var earningsList = [Decimal](repeating: zero, count: weeksCount)
+        var index = 0
+        
         for i in startWeek..<weeksCount {
-            let weekNum = i + 1
-            if weekNum < raiseWeek {
-                earningsList[i] = baseEarn
-            } else {
-                let raiseFactor = Decimal(1) + (raise / hundred)
-                earningsList[i] = (baseEarn * raiseFactor).roundedToTwoDecimals()
-            }
+
+            let weekDate = calendar.date(byAdding: .day, value: 14 * index, to: firstDate)!
+            earningsList[i] = earningsForPaycheck(payDate: weekDate, baseEarn: baseEarn, raisePercent: raise, raiseEffectiveDate: raiseEffectiveDate)
+            index += 1
         }
         
         var simulatedSchedule: [PaycheckDetail] = []
         var runningPreTax = ytdPre
         var runningAftTax = ytdAft
         var runningTotal = runningPreTax + runningAftTax
-        var index = 0
+        index = 0
         
         for i in startWeek..<weeksCount {
             let weekNum = i + 1
