@@ -49,11 +49,20 @@ struct LogicExplanationView: View {
         }
     }
     
+    private static let mmddyyyy: DateFormatter = {
+        let df = DateFormatter()
+        df.calendar = .current
+        df.timeZone = .current
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.dateFormat = "MM/dd/yyyy"
+        return df
+    }()
+    
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Week \(row.week) Calculation Logic")
+                    Text("Calculation Logic for \(Self.mmddyyyy.string(from: row.weekDate))")
                         .font(.title2)
                         .bold()
                     Text(logicSummary.title)

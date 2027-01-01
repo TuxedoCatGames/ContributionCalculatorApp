@@ -38,7 +38,7 @@ struct InstructionsView: View {
                     
                     InstructionRow(title: "4. Red (Employer Match Warnings)", detail: "Highlighted red total contributions warn you that your contribution for that specific paycheck fell below the full employer match threshold.")
                     
-                    InstructionRow(title: "5. Yellow (Automatic Adjustments)", detail: "Highlighted yellow contribution amounts indicate an automatic system adjustment where contributions deviated from your set percentages due to caps or catch-up rules.")
+                    InstructionRow(title: "5. Yellow (Automatic Adjustments)", detail: "Highlighted yellow contribution amounts indicate an automatic system adjustment where contributions deviated from your set percentages due to caps or catch-up rules.\n\nHighlighted yellow dates indicate when a pay date was shifted to the prior/next year due to a holiday.")
                     
                     InstructionRow(title: "6. Orange (Missed Caps)", detail: "Highlighted orange cumulative contribution amounts indicate missed annual IRS caps at year-end.")
                     

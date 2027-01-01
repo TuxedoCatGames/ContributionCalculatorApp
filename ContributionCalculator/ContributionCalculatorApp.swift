@@ -41,6 +41,7 @@ struct ContributionCalculatorApp: App {
 struct PaycheckDetail: Identifiable {
     let id = UUID()
     let week: Int
+    let weekDate: Date
     let logic: Int
     let earnings: Decimal
     let preTaxPct: Decimal
@@ -51,6 +52,7 @@ struct PaycheckDetail: Identifiable {
     let cumulativePreTax: Decimal
     let cumulativeAfterTax: Decimal
     let cumulativeTotal: Decimal
+    let isDateShift: Bool
 }
 
 struct Default {
@@ -65,7 +67,13 @@ struct Default {
     static let finalPercentage: Int = 21
     static let ytdPreTax: Decimal = 0.0
     static let ytdAfterTax: Decimal = 0.0
-    static let startingWeek: Int = 1
+    static var firstPayDate: Date {
+        var comps = DateComponents()
+        comps.year = 2026
+        comps.month = 1
+        comps.day = 2
+        return Calendar.current.date(from: comps) ?? Date()
+    }
 }
 
 struct SavedProfile: Codable, Identifiable, Hashable {
@@ -82,7 +90,7 @@ struct SavedProfile: Codable, Identifiable, Hashable {
     let finalPercentage: String
     let ytdPreTax: String
     let ytdAfterTax: String
-    let startingWeek: String
+    let firstPayDate: Date
 }
 
 struct ContentView: View {
@@ -98,7 +106,7 @@ struct ContentView: View {
     @State private var finalPercentage: String = "0"
     @State private var ytdPreTax: String = "0"
     @State private var ytdAfterTax: String = "0"
-    @State private var startingWeek: String = "1"
+    @State private var firstPayDate: Date = Default.firstPayDate
     
     // Column size/customization persistence
     @AppStorage("table_column_customization") private var columnCustomization: TableColumnCustomization<PaycheckDetail>
@@ -113,6 +121,7 @@ struct ContentView: View {
     
     // Outputs / Results
     @State private var schedule: [PaycheckDetail] = []
+    @State private var totalWeeks: Int = 26
     @State private var errorMessage: String? = nil
     
     //calculation logic explanation display
@@ -141,6 +150,15 @@ struct ContentView: View {
             savedProfilesData = jsonString
         }
     }
+    
+    private static let mmddyyyy: DateFormatter = {
+        let df = DateFormatter()
+        df.calendar = .current
+        df.timeZone = .current
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.dateFormat = "MM/dd/yyyy"
+        return df
+    }()
     
     var body: some View {
         VStack(spacing: 0) {
@@ -216,7 +234,19 @@ struct ContentView: View {
                             inputField(title: "Regular Earnings", text: $regularEarnings)
                             inputField(title: "YTD Pre-Tax ($)", text: $ytdPreTax)
                             inputField(title: "YTD Roth ($)", text: $ytdAfterTax)
-                            inputField(title: "Starting Week", text: $startingWeek)
+                            
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("First Pay Date")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                DatePicker(
+                                    "",
+                                    selection: $firstPayDate,
+                                    displayedComponents: .date
+                                )
+                                .labelsHidden()
+                            }
+                            
                             inputField(title: "Pre-Tax Cap ($)", text: $preTaxCap)
                             inputField(title: "Catch-up Roth Cap ($)", text: $aftTaxCap)
                             inputField(title: "Full Employer Match (%)", text: $employerMatchPercent)
@@ -262,11 +292,18 @@ struct ContentView: View {
                     
                     Table(schedule, selection: $selectedRowID, columnCustomization: $columnCustomization) {
                         Group {
+                            //                            TableColumn("Week") { (row: PaycheckDetail) in
+                            //                                Text("\(row.week)")
+                            //                            }
+                            //                            .width(min: 40)
+                            //                            .customizationID("col_week")
+                            
                             TableColumn("Week") { (row: PaycheckDetail) in
-                                Text("\(row.week)")
+                                Text(Self.mmddyyyy.string(from: row.weekDate))
+                                    .foregroundColor(row.isDateShift ? .yellow : .primary)
                             }
-                            .width(min: 40)
-                            .customizationID("col_week")
+                            .width(min: 85)
+                            .customizationID("col_week_date")
                             
                             TableColumn("Logic") { (row: PaycheckDetail) in
                                 Text("\(row.logic)")
@@ -323,7 +360,7 @@ struct ContentView: View {
                             TableColumn("Cum. Pre-Tax") { (row: PaycheckDetail) in
                                 let cap = Decimal(string: preTaxCap) ?? Default.preTaxCap
                                 Text(String(format: "$%.2f", NSDecimalNumber(decimal: row.cumulativePreTax).doubleValue))
-                                    .foregroundColor(row.week == 26 && row.cumulativePreTax < cap ? .orange : row.cumulativePreTax >= cap ? .green : .primary)
+                                    .foregroundColor(row.week == totalWeeks && row.cumulativePreTax < cap ? .orange : row.cumulativePreTax >= cap ? .green : .primary)
                             }
                             .width(min: 80)
                             .customizationID("col_cum_pretax")
@@ -331,7 +368,7 @@ struct ContentView: View {
                             TableColumn("Cum. Roth") { (row: PaycheckDetail) in
                                 let cap = Decimal(string: aftTaxCap) ?? Default.aftTaxCap
                                 Text(String(format: "$%.2f", NSDecimalNumber(decimal: row.cumulativeAfterTax).doubleValue))
-                                    .foregroundColor(row.week == 26 && row.cumulativeAfterTax < cap ? .orange : row.cumulativeAfterTax >= cap ? .green : .primary)
+                                    .foregroundColor(row.week == totalWeeks && row.cumulativeAfterTax < cap ? .orange : row.cumulativeAfterTax >= cap ? .green : .primary)
                             }
                             .width(min: 80)
                             .customizationID("col_cum_aftertax")
@@ -341,7 +378,7 @@ struct ContentView: View {
                                 let totCap = preCap + (Decimal(string: aftTaxCap) ?? Default.aftTaxCap)
                                 Text(String(format: "$%.2f", NSDecimalNumber(decimal: row.cumulativeTotal).doubleValue))
                                     .fontWeight(.semibold)
-                                    .foregroundColor(row.cumulativeTotal >= preCap ? .green : row.week == 26 && row.cumulativeTotal < totCap ? .orange : .primary)
+                                    .foregroundColor(row.cumulativeTotal >= preCap ? .green : row.week == totalWeeks && row.cumulativeTotal < totCap ? .orange : .primary)
                             }
                             .width(min: 80)
                             .customizationID("col_cum_total")
@@ -417,7 +454,8 @@ struct ContentView: View {
         finalPercentage = "0"
         ytdPreTax = "0"
         ytdAfterTax = "0"
-        startingWeek = "1"
+        firstPayDate = Default.firstPayDate
+        totalWeeks = 26
         schedule = []
     }
     
@@ -447,7 +485,7 @@ struct ContentView: View {
             finalPercentage: finalPercentage,
             ytdPreTax: ytdPreTax,
             ytdAfterTax: ytdAfterTax,
-            startingWeek: startingWeek
+            firstPayDate: firstPayDate
         )
         
         list.append(updatedProfile)
@@ -480,7 +518,7 @@ struct ContentView: View {
         finalPercentage = profile.finalPercentage
         ytdPreTax = profile.ytdPreTax
         ytdAfterTax = profile.ytdAfterTax
-        startingWeek = profile.startingWeek
+        firstPayDate = profile.firstPayDate
         calculateStrategy()
     }
     
@@ -505,25 +543,72 @@ struct ContentView: View {
               let a1Input = Decimal(string: afterTaxPercentage),
               let finalInput = Decimal(string: finalPercentage),
               let ytdPre = Decimal(string: ytdPreTax),
-              let ytdAft = Decimal(string: ytdAfterTax),
-              let startWeek = Int(startingWeek) else {
+              let ytdAft = Decimal(string: ytdAfterTax) else {
             errorMessage = "Please enter valid numeric values."
             return
         }
         
-        if baseEarn <= zero || preCap <= zero || aftCap < zero || employerMatch < zero || raise < zero || raiseWeek < 1 || raiseWeek > 26 || p1Input < zero || p1Input > 50 || a1Input < zero || a1Input > 50 || ytdPre < zero || ytdAft < zero || startWeek < 1 || startWeek > 26 || finalInput < zero || finalInput > 50 {
+        var isFirstWeekSkipped = false
+        var isLastWeekAdded = false
+        
+        let calendar = Calendar.current
+        var firstDate = firstPayDate
+        var start = calendar.startOfDay(for: firstPayDate)
+        var startComps = calendar.dateComponents([.year, .month, .day], from: start)
+        
+        //move first date up two weeks if it's Jan 1
+        if startComps.month == 1 && startComps.day == 1 {
+            firstDate = calendar.date(byAdding: .day, value: 14, to: firstPayDate)!
+            isFirstWeekSkipped = true
+        }
+        
+        //calculate total number of pay weeks
+        start = calendar.startOfDay(for: firstDate)
+        startComps = calendar.dateComponents([.year, .month, .day], from: start)
+        let targetYear = startComps.year
+        
+        var weeksCount = 0
+        
+        // Step every 14 days until we pass the end of targetYear; add a week if that check lands on Jan 1
+        var current = start
+        while calendar.component(.year, from: current) == targetYear {
+            guard let next = calendar.date(byAdding: .day, value: -14, to: current) else { break }
+            current = next
+            if calendar.component(.year, from: current) == targetYear {
+                weeksCount += 1
+            }
+        }
+        
+        let startWeek = weeksCount
+        
+        // Step every 14 days until we pass the end of targetYear; add a week if that check lands on Jan 1
+        current = start
+        while calendar.component(.year, from: current) == targetYear {
+            guard let next = calendar.date(byAdding: .day, value: 14, to: current) else { break }
+            current = next
+            weeksCount += 1
+        }
+        
+        let nextComps = calendar.dateComponents([.month, .day], from: current)
+        if nextComps.month == 1 && nextComps.day == 1 {
+            weeksCount += 1
+            isLastWeekAdded = true
+        }
+        
+        if baseEarn <= zero || preCap <= zero || aftCap < zero || employerMatch < zero || raise < zero || raiseWeek < 1 || raiseWeek > weeksCount || p1Input < zero || p1Input > 50 || a1Input < zero || a1Input > 50 || ytdPre < zero || ytdAft < zero || finalInput < zero || finalInput > 50 {
             errorMessage = "Please enter valid numeric values."
             return
         }
         
         errorMessage = nil
+        totalWeeks = weeksCount
         
         let basePrePct = p1Input / hundred
         let baseAftPct = a1Input / hundred
         let combinedPct = finalInput / hundred
         
-        var earningsList = [Decimal](repeating: zero, count: 26)
-        for i in 0..<26 {
+        var earningsList = [Decimal](repeating: zero, count: weeksCount)
+        for i in startWeek..<weeksCount {
             let weekNum = i + 1
             if weekNum < raiseWeek {
                 earningsList[i] = baseEarn
@@ -537,8 +622,9 @@ struct ContentView: View {
         var runningPreTax = ytdPre
         var runningAftTax = ytdAft
         var runningTotal = runningPreTax + runningAftTax
+        var index = 0
         
-        for i in startWeek - 1..<26 {
+        for i in startWeek..<weeksCount {
             let weekNum = i + 1
             let e = earningsList[i]
             
@@ -601,6 +687,7 @@ struct ContentView: View {
             
             simulatedSchedule.append(PaycheckDetail(
                 week: weekNum,
+                weekDate: calendar.date(byAdding: .day, value: 14 * index, to: firstDate)!,
                 logic: logic,
                 earnings: e,
                 preTaxPct: displayPrePct,
@@ -610,8 +697,11 @@ struct ContentView: View {
                 totalContribution: totAmt,
                 cumulativePreTax: runningPreTax,
                 cumulativeAfterTax: runningAftTax,
-                cumulativeTotal: runningTotal
+                cumulativeTotal: runningTotal,
+                isDateShift: (isFirstWeekSkipped && weekNum == startWeek + 1) || isLastWeekAdded && weekNum == weeksCount
             ))
+            
+            index += 1
         }
         
         schedule = simulatedSchedule
