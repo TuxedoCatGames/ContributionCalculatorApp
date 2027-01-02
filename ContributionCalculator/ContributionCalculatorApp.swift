@@ -15,25 +15,6 @@ struct ContributionCalculatorApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .frame(minWidth: 800, minHeight: 400)
-                .onAppear {
-                    if let window = NSApp.windows.first {
-                        window.setFrameAutosaveName("ContributionCalculatorMainWindow")
-                    }
-                }
-        }
-        
-        Window("About \(AppInfo.displayName)", id: "about") {
-            AboutView()
-        }
-        .windowResizability(.contentSize)
-        .commands {
-            CommandGroup(replacing: .appInfo) {
-                Button("About \(AppInfo.displayName)") {
-                    NSApp.activate(ignoringOtherApps: true)
-                    openWindow(id: "about")
-                }
-            }
         }
     }
 }
